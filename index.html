@@ -1,11 +1,87 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="AI QA Engineer — browser reliability lab and real Playwright integration.">
-<title>AI QA Engineer | Reliability Lab</title><link rel="stylesheet" href="./style.css"></head>
-<body><header><div class="brand"><span class="logo">QA</span><div><strong>AI QA Engineer</strong><small>Reliability workspace</small></div></div><span class="pill">Browser lab + Playwright API</span></header>
-<main><section class="hero"><div><p class="eyebrow">ENGINEERING WORKSPACE</p><h1>Test. Recover. Verify.</h1><p>Explore repeatable browser test workflows, selector recovery, retry classification and execution evidence.</p></div><div class="hero-mark" aria-hidden="true">✓<span>RELIABILITY</span></div></section>
-<nav class="tabs" aria-label="Workspace"><button data-tab="lab" aria-selected="true">Browser lab</button><button data-tab="live" aria-selected="false">Live Playwright</button><button data-tab="history" aria-selected="false">History</button></nav>
-<section id="lab" class="view"><div class="metrics" id="metrics"></div><div class="split"><article class="panel"><h2>Controlled scenarios</h2><p class="muted">Runs real DOM actions in this page. These are local fixture checks, not remote Playwright or Gemini executions.</p><div id="scenarios" class="scenarios"></div><button id="all" class="primary">Run all scenarios</button><p id="progress" role="status" aria-live="polite">Ready to run.</p></article><article class="panel"><h2>Interactive fixture</h2><p class="muted">Watch login and to-do checks execute here.</p><div id="fixture" class="fixture"><p>Choose a scenario to begin.</p></div></article></div><article class="panel"><h2>Execution evidence</h2><div id="results"><p class="muted">No checks executed yet.</p></div></article></section>
-<section id="live" class="view" hidden><article class="panel"><h2>Connect your real backend</h2><p>GitHub Pages is static. Connect an HTTPS AI QA Engineer service to execute real Chromium tests, AI generation and SQLite persistence. Credentials are held only in this tab's memory.</p><form id="connection"><label>Backend URL<input id="api" type="url" placeholder="https://your-backend.example" required></label><label>Access token (if configured)<input id="token" type="password" autocomplete="off" placeholder="Enter your backend token"></label><button class="primary">Connect and check health</button></form><p id="connection-status" role="status"></p></article><article class="panel"><h2>Generate and execute real tests</h2><div class="actions" id="live-presets"><button type="button" data-demo="normal">Normal demo plan</button><button type="button" data-demo="drift">Drift demo plan</button><button type="button" data-demo="flaky">Flaky demo plan</button><button type="button" data-demo="bug">Bug demo plan</button></div><p class="muted">Demo plans target the backend container’s own fixture and do not require a Gemini key.</p><form id="live-form"><label>Authorized target URL<input id="target" type="url" placeholder="https://your-authorized-site.example" required></label><label>Testing instructions<textarea id="instructions" required maxlength="3000" placeholder="Verify the login form and expected result"></textarea></label><label>Test plan (JSON; generate or enter supported test cases)<textarea id="plan" rows="6" placeholder='[{"id":"TC-1","title":"Home","steps":["Open browser","Verify heading ..."]}]'></textarea></label><div class="actions"><button id="generate" type="button" disabled>Generate with AI</button><button id="execute" class="primary" disabled>Run Playwright tests</button><button id="refresh" type="button" disabled>Refresh server history</button></div></form><p id="live-progress" role="status"></p><div id="live-results"></div></article></section>
-<section id="history" class="view" hidden><article class="panel"><div class="section-head"><h2>Browser lab history</h2><button id="export">Export JSON</button></div><p class="muted">Locally saved in this browser. Remote results are stored separately by the backend.</p><div id="history-list"></div></article></section></main>
-<footer>AI QA Engineer · Fixture evidence never represents remote executions.</footer><script type="module" src="./app.mjs"></script></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="A QA engineering workspace for inspecting browser tests, selector recovery, retry classification, and execution evidence.">
+  <meta name="theme-color" content="#f5f7fa">
+  <title>AI QA Engineer | Reliability Lab</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="./" aria-label="AI QA Engineer home">
+        <span class="logo" aria-hidden="true"><span></span><span></span><span></span></span>
+        <div><strong>AI QA Engineer</strong><small>Reliability Lab</small></div>
+      </a>
+      <nav class="tabs" role="tablist" aria-label="Workspace">
+        <button id="tab-lab" data-tab="lab" role="tab" aria-controls="lab" aria-selected="true">Test workspace</button>
+        <button id="tab-live" data-tab="live" role="tab" aria-controls="live" aria-selected="false" tabindex="-1">Backend connection</button>
+        <button id="tab-history" data-tab="history" role="tab" aria-controls="history" aria-selected="false" tabindex="-1">Run history</button>
+      </nav>
+      <a class="source-link" href="https://github.com/AtharvaKathe18/ai-qa-engineer-demo" target="_blank" rel="noopener noreferrer">Source code <span aria-hidden="true">↗</span></a>
+    </div>
+  </header>
+
+  <main>
+    <section id="lab" class="view" role="tabpanel" aria-labelledby="tab-lab">
+      <div class="page-heading">
+        <div><p class="breadcrumb">Workspace / Browser lab</p><h1>Test execution</h1>
+          <p>Run controlled browser tests and inspect how the system handles changing selectors and failures.</p></div>
+        <span class="environment"><span aria-hidden="true" class="indicator"></span>Local browser</span>
+      </div>
+
+      <div class="summary-head"><h2>Current run</h2><span class="muted" id="run-count">No scenarios executed</span></div>
+      <div class="metrics" id="metrics" aria-live="polite"></div>
+
+      <div class="workspace">
+        <article class="panel scenarios-panel">
+          <div class="panel-header"><div><h2>Test scenarios</h2><p>Select a case or run the full suite.</p></div></div>
+          <div id="scenarios" class="scenarios"></div>
+          <div class="run-control"><button id="all" class="primary wide"><span class="play" aria-hidden="true"></span>Run all scenarios</button>
+            <p id="progress" role="status" aria-live="polite">Ready to run.</p></div>
+        </article>
+
+        <article class="panel preview-panel">
+          <div class="panel-header"><div><h2>Fixture preview</h2><p>Observe the test interacting with a sample login and task application.</p></div><span class="subtle-label">DOM fixture</span></div>
+          <div class="browser-frame">
+            <div class="browser-toolbar"><span class="window-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="address"><span aria-hidden="true">▢</span> fixture.local / test-app</span></div>
+            <div id="fixture" class="fixture"><div class="empty-fixture"><div class="empty-icon" aria-hidden="true"><span></span></div><strong>Waiting for a test</strong><p>Choose a scenario to see browser actions and assertion results.</p></div></div>
+          </div>
+        </article>
+      </div>
+
+      <article class="panel evidence">
+        <div class="panel-header"><div><h2>Execution evidence</h2><p>Review actual assertions, retry attempts and selector recovery details.</p></div><span class="subtle-label">Latest run</span></div>
+        <div id="results"><p class="muted">No checks executed yet.</p></div>
+      </article>
+      <p class="scope-note"><strong>Runtime:</strong> The browser lab runs real DOM actions against controlled local fixtures. It does not execute remote Playwright tests or call an AI model.</p>
+    </section>
+
+    <section id="live" class="view" role="tabpanel" aria-labelledby="tab-live" hidden>
+      <div class="page-heading"><div><p class="breadcrumb">Workspace / Integration</p><h1>Backend connection</h1><p>Connect your own authorized QA service for remote browser execution.</p></div><span class="environment neutral"><span class="indicator" aria-hidden="true"></span>External service required</span></div>
+      <article class="panel form-panel">
+        <div class="panel-header"><div><h2>Connection settings</h2><p>Provide an HTTPS service or local loopback backend. The token stays in this tab's memory.</p></div></div>
+        <form id="connection"><label>Backend URL<input id="api" type="url" placeholder="https://your-backend.example" required></label><label>Access token (if configured)<input id="token" type="password" autocomplete="off" placeholder="Enter your backend token"></label><button class="primary">Connect and check health</button></form>
+        <p id="connection-status" role="status"></p>
+      </article>
+      <article class="panel form-panel">
+        <div class="panel-header"><div><h2>Generate and execute tests</h2><p>Load a trusted backend fixture plan or enter an authorized target and supported test cases.</p></div></div>
+        <div class="actions" id="live-presets"><button type="button" data-demo="normal">Baseline plan</button><button type="button" data-demo="drift">Selector drift plan</button><button type="button" data-demo="flaky">Transient failure plan</button><button type="button" data-demo="bug">Persistent failure plan</button></div>
+        <p class="muted">Demo plans target the backend container's own fixture and do not require a Gemini key.</p>
+        <form id="live-form"><label>Authorized target URL<input id="target" type="url" placeholder="https://your-authorized-site.example" required></label><label>Testing instructions<textarea id="instructions" required maxlength="3000" placeholder="Verify the login form and expected result"></textarea></label><label>Test plan (JSON)<textarea id="plan" rows="6" placeholder='[{"id":"TC-1","title":"Home","steps":["Open browser","Verify heading ..."]}]'></textarea></label><div class="actions"><button id="generate" type="button" disabled>Generate with AI</button><button id="execute" class="primary" disabled>Run Playwright tests</button><button id="refresh" type="button" disabled>Refresh server history</button></div></form>
+        <p id="live-progress" role="status"></p><div id="live-results"></div>
+      </article>
+      <p class="scope-note">No public backend is bundled with this deployment. Live Playwright execution and AI generation require a separate configured service.</p>
+    </section>
+
+    <section id="history" class="view" role="tabpanel" aria-labelledby="tab-history" hidden>
+      <div class="page-heading"><div><p class="breadcrumb">Workspace / History</p><h1>Run history</h1><p>Review prior browser runs saved locally on this device.</p></div><button id="export">Export JSON <span aria-hidden="true">↓</span></button></div>
+      <article class="panel evidence"><div class="panel-header"><div><h2>Saved executions</h2><p>Local fixture results only. Backend executions are stored separately.</p></div><span class="subtle-label" id="history-count">0 runs</span></div><div id="history-list"></div></article>
+    </section>
+  </main>
+  <footer><span>AI QA Engineer <span class="footer-dot">·</span> Atharva Kathe</span><span>Browser-based reliability demonstration</span></footer>
+  <script type="module" src="./app.mjs"></script>
+</body>
+</html>

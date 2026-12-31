@@ -2,24 +2,106 @@ import {MODES, runScenario, summarize} from "./engine.mjs";
 import {executeFixture} from "./fixture.mjs";
 const $=id=>document.getElementById(id);
 const el=(tag,text,parent,cls)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=String(text);if(cls)node.className=cls;if(parent)parent.append(node);return node;};
-const descriptions={normal:"Login and to-do CRUD",drift:"Recover changed selector",flaky:"Transient failure then pass",bug:"Persistent failure across retries"};
+const scenarios={
+  normal:{title:"Baseline",description:"Login and task CRUD",symbol:"✓"},
+  drift:{title:"Selector drift",description:"Recover a changed login selector",symbol:"↳"},
+  flaky:{title:"Transient failure",description:"Retry a temporary login failure",symbol:"↻"},
+  bug:{title:"Persistent failure",description:"Exhaust retries against a defect",symbol:"!"}
+};
 const key="qa-browser-lab-v1";
 let history=[];
 try{const saved=JSON.parse(localStorage.getItem(key)||"[]");if(Array.isArray(saved))history=saved.slice(0,100).filter(r=>MODES.includes(r.mode)&&Array.isArray(r.attempts));}catch{}
 let current=[],busy=false,connection=null,liveBusy=false;
-function renderMetrics(){const counts=summarize(current);$("metrics").replaceChildren();for(const name of Object.keys(counts)){const card=el("div",undefined,$("metrics"),"metric");el("span",name,card);el("strong",counts[name],card,name);}}
-function renderRecord(result,mount){
-  const box=el("div",undefined,mount,"result"),head=el("div",undefined,box,"result-head");
-  el("strong",descriptions[result.mode]||result.mode,head);el("span",result.status,head,"status "+result.status);
-  el("p",result.attempts.length+" attempt(s) · "+(result.healed?"Selector recovered · ":"")+new Date(result.timestamp).toLocaleString(),box,"muted");
-  for(const attempt of result.attempts){const d=el("details",undefined,box);el("summary","Attempt "+attempt.number+" · "+attempt.status+" · "+attempt.duration+"ms",d);el("p",attempt.message,d);const list=el("ul",undefined,d);for(const step of attempt.steps||[])el("li",(step.passed?"✓ ":"✗ ")+step.label,list);}
+function renderMetrics(){
+  const counts=summarize(current);
+  $("metrics").replaceChildren();
+  $("run-count").textContent=current.length?current.length+" scenario"+(current.length===1?"":"s")+" executed":"No scenarios executed";
+  for(const name of Object.keys(counts)){
+    const card=el("div",undefined,$("metrics"),"metric");
+    card.dataset.status=name;
+    el("span",name,card);el("strong",counts[name],card);
+  }
 }
-function render(){renderMetrics();$("results").replaceChildren();if(!current.length)el("p","No checks executed yet.",$("results"),"muted");current.forEach(x=>renderRecord(x,$("results")));$("history-list").replaceChildren();if(!history.length)el("p","No saved history.",$("history-list"),"muted");history.forEach(x=>renderRecord(x,$("history-list")));}
-function setBusy(value){busy=value;document.querySelectorAll("#scenarios button,#all").forEach(x=>x.disabled=value);}
-async function run(modes){if(busy)return;setBusy(true);current=[];render();try{for(const mode of modes){const result=await runScenario(mode,(m,a)=>executeFixture($("fixture"),m,a),a=>$("progress").textContent="Running "+mode+" · attempt "+a);current.push(result);history.unshift(result);history=history.slice(0,100);try{localStorage.setItem(key,JSON.stringify(history));}catch{$("progress").textContent="Storage unavailable; results kept for this session.";}render();}$("progress").textContent="Finished "+modes.length+" scenario(s).";}finally{setBusy(false);}}
-for(const mode of MODES){const button=el("button",undefined,$("scenarios"),"scenario");el("strong",mode[0].toUpperCase()+mode.slice(1),button);el("small",descriptions[mode],button);button.addEventListener("click",()=>run([mode]));}
+function renderRecord(result,mount){
+  const box=el("article",undefined,mount,"result"),head=el("div",undefined,box,"result-head");
+  el("strong",scenarios[result.mode]?.title||result.mode,head);
+  el("span",result.status,head,"status "+result.status);
+  const meta=el("div",undefined,box,"result-meta");
+  const attempts=result.attempts.length;
+  const checks=result.attempts.flatMap(a=>a.steps||[]);
+  const passed=checks.filter(s=>s.passed).length;
+  el("span",attempts+" attempt"+(attempts===1?"":"s"),meta);
+  el("span",passed+"/"+checks.length+" assertions passed",meta);
+  if(result.healed)el("span","Selector recovered",meta,"meta-recovery");
+  el("time",new Date(result.timestamp).toLocaleString(),meta);
+  for(const attempt of result.attempts){
+    const d=el("details",undefined,box);
+    const count=(attempt.steps||[]).filter(s=>s.passed).length;
+    el("summary","Attempt "+attempt.number+" · "+attempt.status+" · "+attempt.duration+" ms · "+count+"/"+(attempt.steps||[]).length+" checks",d);
+    el("p",attempt.message,d);
+    const list=el("ul",undefined,d,"details-steps");
+    for(const step of attempt.steps||[]){
+      const li=el("li",undefined,list);
+      const mark=el("span",step.passed?"✓":"×",li,"step-marker "+(step.passed?"ok":"fail"));
+      mark.setAttribute("aria-label",step.passed?"Passed:":"Failed:");
+      el("span",step.label,li);
+    }
+  }
+}
+function render(){
+  renderMetrics();
+  $("results").replaceChildren();
+  if(!current.length)el("p","Run a scenario to see its execution evidence here.",$("results"),"empty-results");
+  current.forEach(x=>renderRecord(x,$("results")));
+  $("history-list").replaceChildren();
+  $("history-count").textContent=history.length+" run"+(history.length===1?"":"s");
+  if(!history.length)el("p","No saved executions yet. Run a test in the workspace to get started.",$("history-list"),"empty-results");
+  history.forEach(x=>renderRecord(x,$("history-list")));
+}
+function setBusy(value){
+  busy=value;
+  document.querySelectorAll("#scenarios button,#all").forEach(x=>{x.disabled=value;if(!value)x.classList.remove("active");});
+}
+async function run(modes){
+  if(busy)return;
+  setBusy(true);current=[];render();
+  let storageAvailable=true;
+  try{
+    for(const mode of modes){
+      document.querySelectorAll("#scenarios button").forEach(x=>x.classList.toggle("active",x.dataset.mode===mode));
+      const result=await runScenario(mode,(m,a)=>executeFixture($("fixture"),m,a),a=>$("progress").textContent="Running "+scenarios[mode].title+" · attempt "+a);
+      current.push(result);history.unshift(result);history=history.slice(0,100);
+      try{localStorage.setItem(key,JSON.stringify(history));}catch{storageAvailable=false;}
+      render();
+    }
+    $("progress").textContent="Completed "+modes.length+" scenario"+(modes.length===1?"":"s")+"."+(storageAvailable?"":" History is saved for this session only.");
+  }catch(error){$("progress").textContent="Execution interrupted: "+error.message;}
+  finally{setBusy(false);}
+}
+for(const mode of MODES){
+  const config=scenarios[mode];
+  const button=el("button",undefined,$("scenarios"),"scenario");
+  button.type="button";button.dataset.mode=mode;
+  const symbol=el("span",config.symbol,button,"scenario-symbol");symbol.setAttribute("aria-hidden","true");
+  const copy=el("span",undefined,button);
+  el("strong",config.title,copy);el("small",config.description,copy);
+  const action=el("span","›",button,"scenario-action");action.setAttribute("aria-hidden","true");
+  button.addEventListener("click",()=>run([mode]));
+}
 $("all").addEventListener("click",()=>run(MODES));
-document.querySelectorAll("[data-tab]").forEach(button=>button.addEventListener("click",()=>{document.querySelectorAll("[data-tab]").forEach(x=>x.setAttribute("aria-selected",String(x===button)));document.querySelectorAll(".view").forEach(x=>x.hidden=x.id!==button.dataset.tab);}));
+const tabs=[...document.querySelectorAll("[data-tab]")];
+function selectTab(button,focus=false){
+  tabs.forEach(x=>{const selected=x===button;x.setAttribute("aria-selected",String(selected));x.tabIndex=selected?0:-1;});
+  document.querySelectorAll(".view").forEach(x=>x.hidden=x.id!==button.dataset.tab);
+  if(focus)button.focus();
+}
+tabs.forEach((button,index)=>{
+  button.addEventListener("click",()=>selectTab(button));
+  button.addEventListener("keydown",event=>{
+    const next=event.key==="ArrowRight"?(index+1)%tabs.length:event.key==="ArrowLeft"?(index+tabs.length-1)%tabs.length:event.key==="Home"?0:event.key==="End"?tabs.length-1:null;
+    if(next!==null){event.preventDefault();selectTab(tabs[next],true);}
+  });
+});
 $("export").addEventListener("click",()=>{const u=URL.createObjectURL(new Blob([JSON.stringify(history,null,2)],{type:"application/json"}));const a=document.createElement("a");a.href=u;a.download="qa-browser-lab-history.json";a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);});
 function liveState(value){liveBusy=value;for(const id of ["generate","execute","refresh"])$(id).disabled=value||!connection;for(const x of $("connection").elements)x.disabled=value;}
 function endpoint(raw){const url=new URL(raw);if(url.username||url.password||url.search||url.hash||url.pathname!=="/")throw new Error("Use a backend origin without credentials, path or query.");if(url.protocol!=="https:"&&!(url.protocol==="http:"&&["localhost","127.0.0.1","[::1]"].includes(url.hostname)))throw new Error("Use HTTPS or a local loopback backend.");return url.origin;}
